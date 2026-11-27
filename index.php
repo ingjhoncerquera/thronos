@@ -1098,6 +1098,16 @@ require_once dirname(__DIR__) . '/layouts/header.php';
                         Historial de ingresos
                     </button>
 
+                    <button
+                        type="button"
+                        class="cj-btn"
+                        data-bs-toggle="modal"
+                        data-bs-target="#modalRetiroEfectivo"
+                    >
+                        <i class="bi bi-cash-stack"></i>
+                        Retirar efectivo
+                    </button>
+
                     <a href="<?= e($baseUrl) ?>/clientes/recepcion" class="cj-btn">
                         <i class="bi bi-door-open"></i>
                         Ir a recepción
@@ -1280,6 +1290,11 @@ require_once dirname(__DIR__) . '/layouts/header.php';
                             <strong>−<?= cop($resumen['egresos']) ?></strong>
                         </div>
 
+                        <div class="cj-line">
+                            <span>Retiros de efectivo</span>
+                            <strong>−<?= cop($resumen['total_retiros'] ?? 0) ?></strong>
+                        </div>
+
                         <div class="cj-line is-total">
                             <span>Efectivo que debe haber en caja</span>
                             <strong><?= cop($resumen['efectivo_esperado']) ?></strong>
@@ -1287,7 +1302,7 @@ require_once dirname(__DIR__) . '/layouts/header.php';
 
                         <div class="cj-sub mt-2">
                             <i class="bi bi-info-circle me-1"></i>
-                            Base + efectivo cobrado − egresos. Transferencias y tarjeta no hacen parte del conteo.
+                            Base + efectivo cobrado − egresos − retiros. Transferencias y tarjeta no hacen parte del conteo.
                         </div>
 
                     </div>
@@ -1924,6 +1939,46 @@ require_once dirname(__DIR__) . '/layouts/header.php';
         </div>
 
 
+        <!-- REGISTRAR RETIRO DE EFECTIVO -->
+        <div class="modal fade" id="modalRetiroEfectivo" tabindex="-1" aria-labelledby="tituloRetiroEfectivo" aria-hidden="true">
+            <div class="modal-dialog modal-dialog-centered">
+                <div class="modal-content" style="border:0;border-radius:18px;overflow:hidden;">
+                    <div class="modal-header border-0">
+                        <div>
+                            <h5 class="modal-title fw-bold" id="tituloRetiroEfectivo">
+                                <i class="bi bi-cash-stack text-primary me-2"></i>Registrar retiro de efectivo
+                            </h5>
+                            <div class="cj-sub">Registre la salida de dinero de la caja y su motivo.</div>
+                        </div>
+                        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button>
+                    </div>
+                    <form method="POST" action="<?= e($baseUrl) ?>/caja/retirar" id="formRetiroEfectivo" autocomplete="off">
+                        <input type="hidden" name="id_caja" value="<?= (int)$caja['id_caja'] ?>">
+                        <div class="modal-body pt-0">
+                            <div class="mb-3">
+                                <label for="retiroValor" class="form-label fw-semibold">Valor del retiro</label>
+                                <div class="input-group">
+                                    <span class="input-group-text">$</span>
+                                    <input type="number" class="form-control" id="retiroValor" name="valor" min="1" step="1" required placeholder="Ej. 50000">
+                                </div>
+                            </div>
+                            <div class="mb-2">
+                                <label for="retiroDescripcion" class="form-label fw-semibold">Motivo / descripción</label>
+                                <textarea class="form-control" id="retiroDescripcion" name="descripcion" rows="3" maxlength="500" required placeholder="Describa el motivo del retiro..."></textarea>
+                            </div>
+                            <div id="retiroError" class="alert alert-danger py-2 mt-3 mb-0" role="alert" hidden></div>
+                        </div>
+                        <div class="modal-footer border-0">
+                            <button type="button" class="btn btn-light fw-semibold" data-bs-dismiss="modal">Cancelar</button>
+                            <button type="submit" class="btn btn-primary fw-bold" id="btnGuardarRetiro">
+                                <i class="bi bi-check-circle me-1"></i>Registrar retiro
+                            </button>
+                        </div>
+                    </form>
+                </div>
+            </div>
+        </div>
+
         <!-- RESUMEN DEL DÍA -->
         <?php
             $rd = $resumenDia;
@@ -1973,6 +2028,7 @@ require_once dirname(__DIR__) . '/layouts/header.php';
                             <div class="col-6 col-lg-3"><div class="rd-kpi"><small>Saldo inicial</small><strong><?= cop($rd['saldo_inicial']) ?></strong></div></div>
                             <div class="col-6 col-lg-3"><div class="rd-kpi"><small>Total ingresos</small><strong class="rd-ing"><?= cop($rd['total_ingresos']) ?></strong></div></div>
                             <div class="col-6 col-lg-3"><div class="rd-kpi"><small>Total gastos</small><strong class="rd-gas"><?= cop($rd['total_gastos']) ?></strong></div></div>
+                            <div class="col-6 col-lg-3"><div class="rd-kpi"><small>Retiros de efectivo</small><strong class="rd-gas"><?= cop($rd['total_retiros'] ?? 0) ?></strong></div></div>
                             <div class="col-6 col-lg-3"><div class="rd-kpi"><small>Efectivo esperado en caja</small><strong><?= cop($rd['efectivo_esperado']) ?></strong></div></div>
                         </div>
 
@@ -2060,12 +2116,12 @@ require_once dirname(__DIR__) . '/layouts/header.php';
                             <?php if (!$rd['movimientos']): ?>
                                 <tr><td colspan="5" class="text-muted text-center">Aún no hay movimientos.</td></tr>
                             <?php endif; ?>
-                            <?php foreach ($rd['movimientos'] as $m): $ing = $m['tipo'] === 'ingreso'; ?>
+                            <?php foreach ($rd['movimientos'] as $m): $ing = $m['tipo'] === 'ingreso'; $retiro = $m['tipo'] === 'retiro'; ?>
                                 <tr>
                                     <td><?= e($m['hora']) ?></td>
-                                    <td><span class="<?= $ing ? 'rd-ing' : 'rd-gas' ?>"><?= $ing ? 'Ingreso' : 'Gasto' ?></span></td>
+                                    <td><span class="<?= $ing ? 'rd-ing' : 'rd-gas' ?>"><?= $ing ? 'Ingreso' : ($retiro ? 'Retiro' : 'Gasto') ?></span></td>
                                     <td><?= e($m['concepto']) ?></td>
-                                    <td><?= e($etMedio[$m['metodo']] ?? $m['metodo']) ?></td>
+                                    <td><?= e($etMedio[$m['metodo']] ?? ($m['metodo'] ?? '—')) ?></td>
                                     <td class="num <?= $ing ? 'rd-ing' : 'rd-gas' ?>"><?= $ing ? '+' : '−' ?><?= cop($m['valor']) ?></td>
                                 </tr>
                             <?php endforeach; ?>
@@ -2442,6 +2498,52 @@ require_once dirname(__DIR__) . '/layouts/header.php';
 })();
 </script>
 
+<!-- JAVASCRIPT REGISTRO DE RETIROS -->
+<script>
+(function () {
+    const form = document.getElementById('formRetiroEfectivo');
+    if (!form) return;
+
+    const valor = document.getElementById('retiroValor');
+    const descripcion = document.getElementById('retiroDescripcion');
+    const error = document.getElementById('retiroError');
+    const boton = document.getElementById('btnGuardarRetiro');
+    const modal = document.getElementById('modalRetiroEfectivo');
+
+    form.addEventListener('submit', function (ev) {
+        error.hidden = true;
+        error.textContent = '';
+
+        if (!Number(valor.value) || Number(valor.value) <= 0) {
+            ev.preventDefault();
+            error.textContent = 'Ingrese un valor mayor que cero.';
+            error.hidden = false;
+            valor.focus();
+            return;
+        }
+
+        if (!descripcion.value.trim()) {
+            ev.preventDefault();
+            error.textContent = 'Escriba el motivo o descripción del retiro.';
+            error.hidden = false;
+            descripcion.focus();
+            return;
+        }
+
+        boton.disabled = true;
+        boton.innerHTML = '<span class="spinner-border spinner-border-sm me-2"></span>Registrando...';
+    });
+
+    modal.addEventListener('hidden.bs.modal', function () {
+        form.reset();
+        error.hidden = true;
+        error.textContent = '';
+        boton.disabled = false;
+        boton.innerHTML = '<i class="bi bi-check-circle me-1"></i>Registrar retiro';
+    });
+})();
+</script>
+
 <!-- JAVASCRIPT HISTORIAL DE OTROS INGRESOS -->
 <script>
 (function () {
@@ -2708,6 +2810,7 @@ require_once dirname(__DIR__) . '/layouts/header.php';
         L.push('');
 
         L.push('*GASTOS: ' + cop(R.total_gastos) + '*');
+        L.push('*RETIROS DE EFECTIVO: ' + cop(R.total_retiros || 0) + '*');
         if (!R.gastos.length) L.push('• Sin gastos');
         R.gastos.forEach(g => L.push('• ' + g.hora + ' ' + [g.categoria, g.concepto].filter(Boolean).join(' · ') + ': ' + cop(g.valor)));
         L.push('');
@@ -2732,7 +2835,8 @@ require_once dirname(__DIR__) . '/layouts/header.php';
             let incluidos = 0;
 
             for (const m of movs) {
-                const linea = '\n' + m.hora + ' · ' + (m.tipo === 'ingreso' ? '+' : '−') + cop(m.valor) +
+                const tipoMovimiento = m.tipo === 'ingreso' ? 'Ingreso' : (m.tipo === 'retiro' ? 'Retiro' : 'Egreso');
+                const linea = '\n' + m.hora + ' · ' + tipoMovimiento + ' ' + (m.tipo === 'ingreso' ? '+' : '−') + cop(m.valor) +
                               ' · ' + m.concepto + (m.metodo ? ' · ' + (MEDIOS[m.metodo] || m.metodo) : '');
                 if (enc(texto + bloque + linea).length > LIMITE) break;
                 bloque += linea;
